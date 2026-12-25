@@ -4,7 +4,10 @@ import com.leonardoyuan.assinaturas.assinatura.AssinaturaAbertaException;
 import com.leonardoyuan.assinaturas.assinatura.AssinaturaNaoEncontradaException;
 import com.leonardoyuan.assinaturas.cliente.ClienteNaoEncontradoException;
 import com.leonardoyuan.assinaturas.cliente.EmailJaCadastradoException;
+import com.leonardoyuan.assinaturas.pagamento.PagamentoException;
+import com.leonardoyuan.assinaturas.pagamento.PagamentoNaoPermitidoException;
 import com.leonardoyuan.assinaturas.plano.PlanoNaoEncontradoException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -20,6 +23,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /** Transforma exceções em respostas de erro no formato Problem Details (RFC 9457). */
+@Slf4j
 @RestControllerAdvice
 public class TratadorDeErros extends ResponseEntityExceptionHandler {
 
@@ -29,9 +33,17 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
 		return problema(HttpStatus.NOT_FOUND, "Recurso não encontrado", ex.getMessage());
 	}
 
-	@ExceptionHandler({EmailJaCadastradoException.class, AssinaturaAbertaException.class})
+	@ExceptionHandler({EmailJaCadastradoException.class, AssinaturaAbertaException.class,
+			PagamentoNaoPermitidoException.class})
 	ProblemDetail conflito(RuntimeException ex) {
 		return problema(HttpStatus.CONFLICT, "Operação não permitida", ex.getMessage());
+	}
+
+	@ExceptionHandler(PagamentoException.class)
+	ProblemDetail falhaNoPagamento(PagamentoException ex) {
+		log.warn("Pagamento falhou: {}", ex.getMessage(), ex.getCause());
+		return problema(HttpStatus.SERVICE_UNAVAILABLE, "Pagamento indisponível",
+				"Não foi possível gerar o link agora. A assinatura continua salva, tente de novo mais tarde.");
 	}
 
 	@Override

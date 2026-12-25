@@ -23,6 +23,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/assinaturas
       DB_USER: postgres
       DB_PASSWORD: postgres
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
     ports:
       - "8080:8080"
     depends_on:

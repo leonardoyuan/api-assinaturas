@@ -29,6 +29,9 @@ public class Assinatura {
 	@Enumerated(EnumType.STRING)
 	private StatusAssinatura status;
 
+	/** Página de pagamento no Stripe. Fica vazio até o cliente pedir para pagar. */
+	private String sessaoStripeId;
+
 	@Column(updatable = false)
 	private Instant criadoEm;
 
@@ -37,6 +40,10 @@ public class Assinatura {
 		this.planoId = planoId;
 		this.status = StatusAssinatura.PENDENTE;
 		this.criadoEm = Instant.now();
+	}
+
+	void registrarSessao(String sessaoStripeId) {
+		this.sessaoStripeId = sessaoStripeId;
 	}
 
 }
