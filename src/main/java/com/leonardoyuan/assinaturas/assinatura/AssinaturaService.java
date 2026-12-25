@@ -34,4 +34,11 @@ public class AssinaturaService {
 				.orElseThrow(() -> new AssinaturaNaoEncontradaException(id));
 	}
 
+	@Transactional
+	public void registrarSessao(Long id, String sessaoStripeId) {
+		assinaturaRepository.buscarParaAlterar(id)
+				.orElseThrow(() -> new AssinaturaNaoEncontradaException(id))
+				.registrarSessao(sessaoStripeId);
+	}
+
 }
