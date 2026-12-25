@@ -1,6 +1,6 @@
 package com.leonardoyuan.assinaturas.pagamento.stripe;
 
-import com.leonardoyuan.assinaturas.pagamento.PagamentoService;
+import com.leonardoyuan.assinaturas.pagamento.AvisoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StripeWebhookController {
 
 	private final LeitorDeAvisos leitorDeAvisos;
-	private final PagamentoService pagamentoService;
+	private final AvisoService avisoService;
 
 	/** O corpo chega como texto puro porque a assinatura digital vale para ele exatamente como foi enviado. */
 	@Operation(summary = "Recebe os avisos do Stripe",
@@ -30,12 +30,12 @@ public class StripeWebhookController {
 	@ApiResponse(responseCode = "200", description = "Aviso recebido")
 	@ApiResponse(responseCode = "400", description = "O aviso não veio do Stripe",
 			content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-	@ApiResponse(responseCode = "503", description = "Não deu para confirmar o pagamento agora",
+	@ApiResponse(responseCode = "503", description = "Não deu para confirmar com o Stripe agora",
 			content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 	@PostMapping
 	public void receber(@RequestBody String corpo,
 			@RequestHeader(name = "Stripe-Signature", required = false) String assinaturaDigital) {
-		leitorDeAvisos.lerSessaoId(corpo, assinaturaDigital).ifPresent(pagamentoService::confirmarPagamento);
+		leitorDeAvisos.ler(corpo, assinaturaDigital).ifPresent(avisoService::processar);
 	}
 
 }

@@ -1,5 +1,6 @@
 package com.leonardoyuan.assinaturas.pagamento.stripe;
 
+import com.leonardoyuan.assinaturas.pagamento.Aviso;
 import com.leonardoyuan.assinaturas.pagamento.PagamentoException;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.net.Webhook;
@@ -12,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.Optional;
 import java.util.Set;
 
-/** Confere se o aviso veio mesmo do Stripe e descobre de qual página de pagamento ele fala. */
+/** Confere se o aviso veio mesmo do Stripe e descobre do que ele fala. */
 @Component
 @RequiredArgsConstructor
 public class LeitorDeAvisos {
@@ -21,18 +22,30 @@ public class LeitorDeAvisos {
 	private static final Set<String> AVISOS_DE_PAGAMENTO =
 			Set.of("checkout.session.completed", "checkout.session.async_payment_succeeded");
 
+	/** Cobrança que falhou ou foi paga depois chega como "updated". */
+	private static final Set<String> AVISOS_DE_ASSINATURA =
+			Set.of("customer.subscription.updated", "customer.subscription.deleted");
+
 	private final StripeProperties properties;
 	private final JsonMapper jsonMapper;
 
-	/** Devolve o ID da página de pagamento, ou vazio se o aviso for de outro assunto. */
-	public Optional<String> lerSessaoId(String corpo, String assinaturaDigital) {
+	/** Devolve vazio se o aviso for de um assunto que não interessa. */
+	public Optional<Aviso> ler(String corpo, String assinaturaDigital) {
 		conferirAssinatura(corpo, assinaturaDigital);
 		JsonNode aviso = lerJson(corpo);
-		if (!AVISOS_DE_PAGAMENTO.contains(aviso.path("type").asString(""))) {
-			return Optional.empty();
+		// Só os IDs interessam: o formato do resto muda conforme a versão da API do Stripe
+		return lerAssunto(aviso.path("type").asString(""))
+				.map(assunto -> new Aviso(aviso.path("id").asString(), assunto, aviso.at("/data/object/id").asString()));
+	}
+
+	private static Optional<Aviso.Assunto> lerAssunto(String tipo) {
+		if (AVISOS_DE_PAGAMENTO.contains(tipo)) {
+			return Optional.of(Aviso.Assunto.PAGINA_DE_PAGAMENTO);
 		}
-		// Só o ID interessa: o formato do resto muda conforme a versão da API do Stripe
-		return Optional.of(aviso.at("/data/object/id").asString());
+		if (AVISOS_DE_ASSINATURA.contains(tipo)) {
+			return Optional.of(Aviso.Assunto.ASSINATURA);
+		}
+		return Optional.empty();
 	}
 
 	private void conferirAssinatura(String corpo, String assinaturaDigital) {

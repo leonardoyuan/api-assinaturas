@@ -1,11 +1,12 @@
 package com.leonardoyuan.assinaturas.pagamento.stripe;
 
+import com.leonardoyuan.assinaturas.pagamento.Aviso;
 import com.leonardoyuan.assinaturas.pagamento.PagamentoException;
 import com.stripe.net.Webhook;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
@@ -20,12 +21,17 @@ class LeitorDeAvisosTest {
 	private final LeitorDeAvisos leitor = leitor(SEGREDO);
 
 	@ParameterizedTest
-	@ValueSource(strings = {"checkout.session.completed", "checkout.session.async_payment_succeeded"})
-	@DisplayName("Aviso de pagamento assinado pelo Stripe: devolve a página")
-	void avisoDePagamento(String tipo) throws Exception {
+	@CsvSource({
+			"checkout.session.completed, PAGINA_DE_PAGAMENTO",
+			"checkout.session.async_payment_succeeded, PAGINA_DE_PAGAMENTO",
+			"customer.subscription.updated, ASSINATURA",
+			"customer.subscription.deleted, ASSINATURA"
+	})
+	@DisplayName("Aviso assinado pelo Stripe: devolve o ID, o assunto e o que mudou")
+	void avisoQueInteressa(String tipo, Aviso.Assunto assunto) throws Exception {
 		String corpo = aviso(tipo);
 
-		assertThat(leitor.lerSessaoId(corpo, assinar(corpo, SEGREDO))).contains("cs_test_1");
+		assertThat(leitor.ler(corpo, assinar(corpo, SEGREDO))).contains(new Aviso("evt_1", assunto, "cs_test_1"));
 	}
 
 	@Test
@@ -33,7 +39,7 @@ class LeitorDeAvisosTest {
 	void outroAssunto() throws Exception {
 		String corpo = aviso("customer.created");
 
-		assertThat(leitor.lerSessaoId(corpo, assinar(corpo, SEGREDO))).isEmpty();
+		assertThat(leitor.ler(corpo, assinar(corpo, SEGREDO))).isEmpty();
 	}
 
 	@Test
@@ -42,7 +48,7 @@ class LeitorDeAvisosTest {
 		String corpo = aviso("checkout.session.completed");
 		String assinatura = assinar(corpo, "whsec_de_um_golpista");
 
-		assertThatThrownBy(() -> leitor.lerSessaoId(corpo, assinatura)).isInstanceOf(AvisoInvalidoException.class);
+		assertThatThrownBy(() -> leitor.ler(corpo, assinatura)).isInstanceOf(AvisoInvalidoException.class);
 	}
 
 	@Test
@@ -52,7 +58,7 @@ class LeitorDeAvisosTest {
 		String assinatura = assinar(corpo, SEGREDO);
 		String alterado = corpo.replace("cs_test_1", "cs_test_2");
 
-		assertThatThrownBy(() -> leitor.lerSessaoId(alterado, assinatura)).isInstanceOf(AvisoInvalidoException.class);
+		assertThatThrownBy(() -> leitor.ler(alterado, assinatura)).isInstanceOf(AvisoInvalidoException.class);
 	}
 
 	@Test
@@ -62,7 +68,7 @@ class LeitorDeAvisosTest {
 		long dezMinutosAtras = Instant.now().minusSeconds(600).getEpochSecond();
 		String assinatura = Webhook.Signature.generateSignatureHeader(corpo, SEGREDO, dezMinutosAtras);
 
-		assertThatThrownBy(() -> leitor.lerSessaoId(corpo, assinatura)).isInstanceOf(AvisoInvalidoException.class);
+		assertThatThrownBy(() -> leitor.ler(corpo, assinatura)).isInstanceOf(AvisoInvalidoException.class);
 	}
 
 	@Test
@@ -70,9 +76,9 @@ class LeitorDeAvisosTest {
 	void semAssinaturaOuSemJson() throws Exception {
 		String assinatura = assinar("isso não é json", SEGREDO);
 
-		assertThatThrownBy(() -> leitor.lerSessaoId(aviso("checkout.session.completed"), null))
+		assertThatThrownBy(() -> leitor.ler(aviso("checkout.session.completed"), null))
 				.isInstanceOf(AvisoInvalidoException.class);
-		assertThatThrownBy(() -> leitor.lerSessaoId("isso não é json", assinatura))
+		assertThatThrownBy(() -> leitor.ler("isso não é json", assinatura))
 				.isInstanceOf(AvisoInvalidoException.class);
 	}
 
@@ -82,7 +88,7 @@ class LeitorDeAvisosTest {
 		String corpo = aviso("checkout.session.completed");
 		String assinatura = assinar(corpo, SEGREDO);
 
-		assertThatThrownBy(() -> leitor("").lerSessaoId(corpo, assinatura))
+		assertThatThrownBy(() -> leitor("").ler(corpo, assinatura))
 				.isInstanceOf(PagamentoException.class)
 				.hasMessageContaining("STRIPE_WEBHOOK_SECRET");
 	}

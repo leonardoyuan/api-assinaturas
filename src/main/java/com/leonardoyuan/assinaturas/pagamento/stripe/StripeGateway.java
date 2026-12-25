@@ -1,11 +1,13 @@
 package com.leonardoyuan.assinaturas.pagamento.stripe;
 
+import com.leonardoyuan.assinaturas.assinatura.StatusAssinatura;
 import com.leonardoyuan.assinaturas.pagamento.GatewayDePagamento;
 import com.leonardoyuan.assinaturas.pagamento.PagamentoException;
 import com.leonardoyuan.assinaturas.pagamento.PedidoDePagamento;
 import com.leonardoyuan.assinaturas.pagamento.SessaoDePagamento;
 import com.stripe.StripeClient;
 import com.stripe.exception.StripeException;
+import com.stripe.model.Subscription;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.checkout.SessionCreateParams;
@@ -28,12 +30,27 @@ public class StripeGateway implements GatewayDePagamento {
 	@Override
 	public SessaoDePagamento criarSessao(PedidoDePagamento pedido) {
 		RequestOptions opcoes = RequestOptions.builder().setIdempotencyKey(pedido.chaveUnica()).build();
-		return chamar(() -> stripe.v1().checkout().sessions().create(montarParametros(pedido), opcoes));
+		return converter(chamar(() -> stripe.v1().checkout().sessions().create(montarParametros(pedido), opcoes)));
 	}
 
 	@Override
 	public SessaoDePagamento buscarSessao(String sessaoId) {
-		return chamar(() -> stripe.v1().checkout().sessions().retrieve(sessaoId));
+		return converter(chamar(() -> stripe.v1().checkout().sessions().retrieve(sessaoId)));
+	}
+
+	@Override
+	public void encerrarSessao(String sessaoId) {
+		chamar(() -> stripe.v1().checkout().sessions().expire(sessaoId));
+	}
+
+	@Override
+	public StatusAssinatura buscarStatus(String assinaturaStripeId) {
+		return converter(chamar(() -> stripe.v1().subscriptions().retrieve(assinaturaStripeId)));
+	}
+
+	@Override
+	public StatusAssinatura cancelarAssinatura(String assinaturaStripeId) {
+		return converter(chamar(() -> stripe.v1().subscriptions().cancel(assinaturaStripeId)));
 	}
 
 	private SessionCreateParams montarParametros(PedidoDePagamento pedido) {
@@ -67,18 +84,21 @@ public class StripeGateway implements GatewayDePagamento {
 		return preco.movePointRight(2).longValueExact();
 	}
 
-	private SessaoDePagamento chamar(ChamadaAoStripe chamada) {
+	private <T> T chamar(ChamadaAoStripe<T> chamada) {
 		if (properties.semChave()) {
 			throw new PagamentoException("STRIPE_SECRET_KEY não foi configurada");
 		}
 		try {
-			Session sessao = chamada.executar();
-			return new SessaoDePagamento(sessao.getId(), sessao.getUrl(), converterStatus(sessao.getStatus()),
-					"paid".equals(sessao.getPaymentStatus()), sessao.getSubscription());
+			return chamada.executar();
 		} catch (StripeException ex) {
 			throw new PagamentoException("Stripe respondeu com erro: status %s, código %s, pedido %s"
 					.formatted(ex.getStatusCode(), ex.getCode(), ex.getRequestId()), ex);
 		}
+	}
+
+	private static SessaoDePagamento converter(Session sessao) {
+		return new SessaoDePagamento(sessao.getId(), sessao.getUrl(), converterStatus(sessao.getStatus()),
+				"paid".equals(sessao.getPaymentStatus()), sessao.getSubscription());
 	}
 
 	private static SessaoDePagamento.Status converterStatus(String status) {
@@ -90,10 +110,21 @@ public class StripeGateway implements GatewayDePagamento {
 		};
 	}
 
-	@FunctionalInterface
-	private interface ChamadaAoStripe {
+	private static StatusAssinatura converter(Subscription assinatura) {
+		String status = assinatura.getStatus();
+		return switch (status) {
+			case "incomplete" -> StatusAssinatura.PENDENTE;
+			case "active", "trialing" -> StatusAssinatura.ATIVA;
+			case "past_due", "unpaid", "paused" -> StatusAssinatura.ATRASADA;
+			case "canceled", "incomplete_expired" -> StatusAssinatura.CANCELADA;
+			case null, default -> throw new PagamentoException("Status de assinatura desconhecido no Stripe: " + status);
+		};
+	}
 
-		Session executar() throws StripeException;
+	@FunctionalInterface
+	private interface ChamadaAoStripe<T> {
+
+		T executar() throws StripeException;
 
 	}
 

@@ -41,7 +41,7 @@ services:
       STRIPE_DEVICE_NAME: api-assinaturas
     command: >-
       listen
-      --events checkout.session.completed,checkout.session.async_payment_succeeded
+      --events checkout.session.completed,checkout.session.async_payment_succeeded,customer.subscription.updated,customer.subscription.deleted
       --forward-to app:8080/webhooks/stripe
     depends_on:
       - app
