@@ -55,7 +55,7 @@ class StripeGatewayTest {
 		SessaoDePagamento sessao = gateway("sk_test_falsa").criarSessao(PEDIDO);
 
 		assertThat(sessao).isEqualTo(
-				new SessaoDePagamento("cs_test_1", "https://checkout.stripe.com/pagar", Status.ABERTA));
+				new SessaoDePagamento("cs_test_1", "https://checkout.stripe.com/pagar", Status.ABERTA, false, null));
 		Recebido recebido = recebidos.getFirst();
 		assertThat(recebido.caminho()).isEqualTo("POST /v1/checkout/sessions");
 		assertThat(recebido.autorizacao()).isEqualTo("Bearer sk_test_falsa");
@@ -77,11 +77,15 @@ class StripeGatewayTest {
 	@Test
 	@DisplayName("Entende página concluída e vencida, que não têm mais link")
 	void buscaSessao() {
-		respostas.add(new Resposta(200, sessao("complete", "null")));
+		respostas.add(new Resposta(200, """
+				{"id": "cs_test_1", "object": "checkout.session", "status": "complete", "url": null,
+				 "payment_status": "paid", "subscription": "sub_1"}
+				"""));
 		respostas.add(new Resposta(200, sessao("expired", "null")));
 		StripeGateway gateway = gateway("sk_test_falsa");
 
-		assertThat(gateway.buscarSessao("cs_test_1")).isEqualTo(new SessaoDePagamento("cs_test_1", null, Status.CONCLUIDA));
+		assertThat(gateway.buscarSessao("cs_test_1")).isEqualTo(
+				new SessaoDePagamento("cs_test_1", null, Status.CONCLUIDA, true, "sub_1"));
 		assertThat(gateway.buscarSessao("cs_test_1").status()).isEqualTo(Status.EXPIRADA);
 		assertThat(recebidos.getFirst().caminho()).isEqualTo("GET /v1/checkout/sessions/cs_test_1");
 	}
@@ -129,13 +133,13 @@ class StripeGatewayTest {
 
 	private StripeGateway gateway(String chave) {
 		String url = "http://localhost:" + servidor.getAddress().getPort();
-		StripeProperties properties = new StripeProperties(chave, url, "http://localhost:8080");
+		StripeProperties properties = new StripeProperties(chave, "whsec_falso", url, "http://localhost:8080");
 		return new StripeGateway(new StripeConfig().stripeClient(properties), properties);
 	}
 
 	private static String sessao(String status, String url) {
 		return """
-				{"id": "cs_test_1", "object": "checkout.session", "status": "%s", "url": %s}
+				{"id": "cs_test_1", "object": "checkout.session", "status": "%s", "url": %s, "payment_status": "unpaid"}
 				""".formatted(status, url);
 	}
 

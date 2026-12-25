@@ -6,6 +6,7 @@ import com.leonardoyuan.assinaturas.cliente.ClienteNaoEncontradoException;
 import com.leonardoyuan.assinaturas.cliente.EmailJaCadastradoException;
 import com.leonardoyuan.assinaturas.pagamento.PagamentoException;
 import com.leonardoyuan.assinaturas.pagamento.PagamentoNaoPermitidoException;
+import com.leonardoyuan.assinaturas.pagamento.stripe.AvisoInvalidoException;
 import com.leonardoyuan.assinaturas.plano.PlanoNaoEncontradoException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -39,11 +40,17 @@ public class TratadorDeErros extends ResponseEntityExceptionHandler {
 		return problema(HttpStatus.CONFLICT, "Operação não permitida", ex.getMessage());
 	}
 
+	@ExceptionHandler(AvisoInvalidoException.class)
+	ProblemDetail avisoInvalido(AvisoInvalidoException ex) {
+		log.warn("Webhook: {}", ex.getMessage());
+		return problema(HttpStatus.BAD_REQUEST, "Aviso inválido", "O aviso não veio do Stripe");
+	}
+
 	@ExceptionHandler(PagamentoException.class)
 	ProblemDetail falhaNoPagamento(PagamentoException ex) {
 		log.warn("Pagamento falhou: {}", ex.getMessage(), ex.getCause());
 		return problema(HttpStatus.SERVICE_UNAVAILABLE, "Pagamento indisponível",
-				"Não foi possível gerar o link agora. A assinatura continua salva, tente de novo mais tarde.");
+				"Não foi possível falar com o Stripe agora. A assinatura continua salva, tente de novo mais tarde.");
 	}
 
 	@Override

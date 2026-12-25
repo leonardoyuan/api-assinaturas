@@ -73,7 +73,8 @@ public class StripeGateway implements GatewayDePagamento {
 		}
 		try {
 			Session sessao = chamada.executar();
-			return new SessaoDePagamento(sessao.getId(), sessao.getUrl(), converterStatus(sessao.getStatus()));
+			return new SessaoDePagamento(sessao.getId(), sessao.getUrl(), converterStatus(sessao.getStatus()),
+					"paid".equals(sessao.getPaymentStatus()), sessao.getSubscription());
 		} catch (StripeException ex) {
 			throw new PagamentoException("Stripe respondeu com erro: status %s, código %s, pedido %s"
 					.formatted(ex.getStatusCode(), ex.getCode(), ex.getRequestId()), ex);

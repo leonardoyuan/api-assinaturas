@@ -8,10 +8,10 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Sobe a aplicação inteira com um Postgres real e sem a chave: nunca chama o Stripe de verdade. */
+/** Sobe a aplicação inteira com um Postgres real e sem as chaves: nunca chama o Stripe de verdade. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = "stripe.chave-secreta=")
+@SpringBootTest(properties = {"stripe.chave-secreta=", "stripe.segredo-do-webhook="})
 @Import(TestcontainersConfiguration.class)
 public @interface TesteDeIntegracao {
 }
