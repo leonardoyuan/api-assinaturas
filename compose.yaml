@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: assinaturas-db
+    environment:
+      POSTGRES_DB: assinaturas
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d assinaturas"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    container_name: assinaturas-api
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/assinaturas
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
