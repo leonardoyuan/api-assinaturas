@@ -1,7 +1,6 @@
 package com.leonardoyuan.assinaturas.pagamento;
 
 import com.leonardoyuan.assinaturas.TesteDeIntegracao;
-import com.leonardoyuan.assinaturas.assinatura.Assinatura;
 import com.leonardoyuan.assinaturas.assinatura.AssinaturaService;
 import com.leonardoyuan.assinaturas.assinatura.CriarAssinaturaRequest;
 import com.leonardoyuan.assinaturas.assinatura.StatusAssinatura;
@@ -148,40 +147,18 @@ class PagamentoServiceIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("Pagamento confirmado ativa a assinatura, e um aviso repetido não muda nada")
-	void confirmaPagamento() {
-		when(gateway.criarSessao(any())).thenReturn(aberta(sessaoId));
-		pagamentoService.gerarLink(assinaturaId);
-		when(gateway.buscarSessao(sessaoId)).thenReturn(concluida(true));
+	@DisplayName("Cancelada enquanto o link era criado: fecha a página nova, para ninguém pagar por ela")
+	void canceladaDuranteACriacao() {
+		when(gateway.criarSessao(any())).thenAnswer(chamada -> {
+			assinaturaService.cancelarSemPagamento(assinaturaId, null);
+			return aberta(sessaoId);
+		});
 
-		pagamentoService.confirmarPagamento(sessaoId);
-		pagamentoService.confirmarPagamento(sessaoId);
+		assertThatThrownBy(() -> pagamentoService.gerarLink(assinaturaId))
+				.isInstanceOf(PagamentoNaoPermitidoException.class)
+				.hasMessageContaining("cancelada");
 
-		Assinatura assinatura = assinaturaService.buscar(assinaturaId);
-		assertThat(assinatura.getStatus()).isEqualTo(StatusAssinatura.ATIVA);
-		assertThat(assinatura.getAssinaturaStripeId()).isEqualTo("sub_" + sessaoId);
-	}
-
-	@Test
-	@DisplayName("Página concluída mas ainda não paga, como um boleto: continua PENDENTE")
-	void concluidaSemPagamento() {
-		when(gateway.criarSessao(any())).thenReturn(aberta(sessaoId));
-		pagamentoService.gerarLink(assinaturaId);
-		when(gateway.buscarSessao(sessaoId)).thenReturn(concluida(false));
-
-		pagamentoService.confirmarPagamento(sessaoId);
-
-		assertThat(assinaturaService.buscar(assinaturaId).getStatus()).isEqualTo(StatusAssinatura.PENDENTE);
-	}
-
-	@Test
-	@DisplayName("Aviso de uma página que não é nossa é ignorado, sem erro")
-	void paginaDesconhecida() {
-		when(gateway.buscarSessao(sessaoId)).thenReturn(concluida(true));
-
-		pagamentoService.confirmarPagamento(sessaoId);
-
-		assertThat(assinaturaService.buscar(assinaturaId).getStatus()).isEqualTo(StatusAssinatura.PENDENTE);
+		verify(gateway).encerrarSessao(sessaoId);
 	}
 
 	private List<PedidoDePagamento> pedidosEnviados(int quantidade) {

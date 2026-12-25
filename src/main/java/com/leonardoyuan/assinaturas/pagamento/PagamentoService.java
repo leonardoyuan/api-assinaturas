@@ -8,10 +8,8 @@ import com.leonardoyuan.assinaturas.cliente.ClienteService;
 import com.leonardoyuan.assinaturas.plano.Plano;
 import com.leonardoyuan.assinaturas.plano.PlanoService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PagamentoService {
@@ -44,23 +42,12 @@ public class PagamentoService {
 		}
 
 		SessaoDePagamento nova = gateway.criarSessao(montarPedido(assinatura));
-		assinaturaService.registrarSessao(assinaturaId, nova.id());
+		if (!assinaturaService.registrarSessao(assinaturaId, nova.id())) {
+			gateway.encerrarSessao(nova.id());
+			throw new PagamentoNaoPermitidoException(
+					"A assinatura %d foi cancelada e não pode ser paga".formatted(assinaturaId));
+		}
 		return nova.url();
-	}
-
-	/** O aviso só diz qual página mudou. Se ela foi paga mesmo, quem responde é o Stripe. */
-	public void confirmarPagamento(String sessaoId) {
-		SessaoDePagamento sessao = gateway.buscarSessao(sessaoId);
-		if (!sessao.paga()) {
-			log.info("Página {} ainda não foi paga", sessaoId);
-			return;
-		}
-		boolean ativou = assinaturaService.ativar(sessaoId, sessao.assinaturaStripeId());
-		if (ativou) {
-			log.info("Página {} paga: assinatura ativada", sessaoId);
-		} else {
-			log.info("Página {} paga, mas nenhuma assinatura estava esperando", sessaoId);
-		}
 	}
 
 	private PedidoDePagamento montarPedido(Assinatura assinatura) {

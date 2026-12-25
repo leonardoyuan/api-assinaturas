@@ -1,7 +1,8 @@
 package com.leonardoyuan.assinaturas.pagamento.stripe;
 
 import com.leonardoyuan.assinaturas.pagamento.PagamentoException;
-import com.leonardoyuan.assinaturas.pagamento.PagamentoService;
+import com.leonardoyuan.assinaturas.pagamento.Aviso;
+import com.leonardoyuan.assinaturas.pagamento.AvisoService;
 import com.stripe.net.Webhook;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.nio.charset.StandardCharsets;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -41,15 +43,15 @@ class StripeWebhookControllerTest {
 	private MockMvc mockMvc;
 
 	@MockitoBean
-	private PagamentoService pagamentoService;
+	private AvisoService avisoService;
 
 	@Test
-	@DisplayName("Aviso assinado pelo Stripe: 200 e confirma o pagamento")
+	@DisplayName("Aviso assinado pelo Stripe: 200 e trata o aviso")
 	void avisoValidoRetorna200() throws Exception {
 		mockMvc.perform(aviso().header("Stripe-Signature", Webhook.Signature.generateSignatureHeader(AVISO, SEGREDO)))
 				.andExpect(status().isOk());
 
-		verify(pagamentoService).confirmarPagamento("cs_test_1");
+		verify(avisoService).processar(new Aviso("evt_1", Aviso.Assunto.PAGINA_DE_PAGAMENTO, "cs_test_1"));
 	}
 
 	@Test
@@ -60,13 +62,13 @@ class StripeWebhookControllerTest {
 				.andExpect(jsonPath("$.title").value("Aviso inválido"));
 		mockMvc.perform(aviso()).andExpect(status().isBadRequest());
 
-		verifyNoInteractions(pagamentoService);
+		verifyNoInteractions(avisoService);
 	}
 
 	@Test
 	@DisplayName("Falha ao confirmar: 503, para o Stripe mandar o aviso de novo")
 	void falhaRetorna503() throws Exception {
-		doThrow(new PagamentoException("fora do ar")).when(pagamentoService).confirmarPagamento("cs_test_1");
+		doThrow(new PagamentoException("fora do ar")).when(avisoService).processar(any());
 
 		mockMvc.perform(aviso().header("Stripe-Signature", Webhook.Signature.generateSignatureHeader(AVISO, SEGREDO)))
 				.andExpect(status().isServiceUnavailable());

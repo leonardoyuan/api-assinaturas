@@ -7,6 +7,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.Objects;
+
 @Service
 @RequiredArgsConstructor
 public class AssinaturaService {
@@ -34,19 +37,57 @@ public class AssinaturaService {
 				.orElseThrow(() -> new AssinaturaNaoEncontradaException(id));
 	}
 
+	/** Devolve false se a assinatura foi cancelada enquanto a página era criada. */
 	@Transactional
-	public void registrarSessao(Long id, String sessaoStripeId) {
-		assinaturaRepository.buscarParaAlterar(id)
-				.orElseThrow(() -> new AssinaturaNaoEncontradaException(id))
-				.registrarSessao(sessaoStripeId);
+	public boolean registrarSessao(Long id, String sessaoStripeId) {
+		Assinatura assinatura = travar(id);
+		if (assinatura.getStatus() != StatusAssinatura.PENDENTE) {
+			return false;
+		}
+		assinatura.registrarSessao(sessaoStripeId);
+		return true;
 	}
 
-	/** Devolve false se nenhuma assinatura estava esperando esse pagamento. */
+	/** Liga a nossa assinatura à do Stripe. Se a página de pagamento não for nossa, não faz nada. */
 	@Transactional
-	public boolean ativar(String sessaoStripeId, String assinaturaStripeId) {
-		return assinaturaRepository.buscarPelaSessaoParaAlterar(sessaoStripeId)
-				.map(assinatura -> assinatura.ativar(assinaturaStripeId))
+	public void vincular(String sessaoStripeId, String assinaturaStripeId) {
+		assinaturaRepository.buscarPelaSessaoParaAlterar(sessaoStripeId)
+				.ifPresent(assinatura -> assinatura.vincular(assinaturaStripeId));
+	}
+
+	@Transactional(readOnly = true)
+	public boolean conhece(String assinaturaStripeId) {
+		return assinaturaRepository.existsByAssinaturaStripeId(assinaturaStripeId);
+	}
+
+	/** Devolve false se o status não mudou. */
+	@Transactional
+	public boolean atualizarStatus(String assinaturaStripeId, StatusAssinatura novo, Instant consultadoEm) {
+		return assinaturaRepository.buscarPelaAssinaturaStripeParaAlterar(assinaturaStripeId)
+				.map(assinatura -> assinatura.atualizarStatus(novo, consultadoEm))
 				.orElse(false);
+	}
+
+	/**
+	 * Cancela uma assinatura que nunca foi paga.
+	 *
+	 * @param sessaoEncerrada página que já foi fechada no Stripe. Se surgiu outra nesse meio tempo,
+	 *                        devolve false, porque o cliente ainda conseguiria pagar por ela.
+	 */
+	@Transactional
+	public boolean cancelarSemPagamento(Long id, String sessaoEncerrada) {
+		Assinatura assinatura = travar(id);
+		if (assinatura.getAssinaturaStripeId() != null
+				|| !Objects.equals(assinatura.getSessaoStripeId(), sessaoEncerrada)) {
+			return false;
+		}
+		assinatura.cancelar();
+		return true;
+	}
+
+	private Assinatura travar(Long id) {
+		return assinaturaRepository.buscarParaAlterar(id)
+				.orElseThrow(() -> new AssinaturaNaoEncontradaException(id));
 	}
 
 }

@@ -18,4 +18,10 @@ public interface AssinaturaRepository extends JpaRepository<Assinatura, Long> {
 	@Query("select a from Assinatura a where a.sessaoStripeId = :sessaoStripeId")
 	Optional<Assinatura> buscarPelaSessaoParaAlterar(String sessaoStripeId);
 
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select a from Assinatura a where a.assinaturaStripeId = :assinaturaStripeId")
+	Optional<Assinatura> buscarPelaAssinaturaStripeParaAlterar(String assinaturaStripeId);
+
+	boolean existsByAssinaturaStripeId(String assinaturaStripeId);
+
 }

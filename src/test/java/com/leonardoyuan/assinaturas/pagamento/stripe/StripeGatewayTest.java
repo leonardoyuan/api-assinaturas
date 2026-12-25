@@ -1,5 +1,6 @@
 package com.leonardoyuan.assinaturas.pagamento.stripe;
 
+import com.leonardoyuan.assinaturas.assinatura.StatusAssinatura;
 import com.leonardoyuan.assinaturas.pagamento.PagamentoException;
 import com.leonardoyuan.assinaturas.pagamento.PedidoDePagamento;
 import com.leonardoyuan.assinaturas.pagamento.SessaoDePagamento;
@@ -10,6 +11,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -90,6 +93,43 @@ class StripeGatewayTest {
 		assertThat(recebidos.getFirst().caminho()).isEqualTo("GET /v1/checkout/sessions/cs_test_1");
 	}
 
+	@ParameterizedTest
+	@CsvSource({
+			"incomplete, PENDENTE", "active, ATIVA", "trialing, ATIVA", "past_due, ATRASADA", "unpaid, ATRASADA",
+			"paused, ATRASADA", "canceled, CANCELADA", "incomplete_expired, CANCELADA"
+	})
+	@DisplayName("Traduz o status da assinatura no Stripe para o nosso")
+	void buscaStatus(String noStripe, StatusAssinatura nosso) {
+		respostas.add(new Resposta(200, assinatura(noStripe)));
+
+		assertThat(gateway("sk_test_falsa").buscarStatus("sub_1")).isEqualTo(nosso);
+		assertThat(recebidos.getFirst().caminho()).isEqualTo("GET /v1/subscriptions/sub_1");
+	}
+
+	@Test
+	@DisplayName("Status que o Stripe criar no futuro dá erro, em vez de liberar acesso sem querer")
+	void statusDesconhecido() {
+		respostas.add(new Resposta(200, assinatura("novidade")));
+
+		assertThatThrownBy(() -> gateway("sk_test_falsa").buscarStatus("sub_1"))
+				.isInstanceOf(PagamentoException.class)
+				.hasMessageContaining("novidade");
+	}
+
+	@Test
+	@DisplayName("Cancela a assinatura e fecha a página de pagamento")
+	void cancelaEEncerra() {
+		respostas.add(new Resposta(200, assinatura("canceled")));
+		respostas.add(new Resposta(200, sessao("expired", "null")));
+		StripeGateway gateway = gateway("sk_test_falsa");
+
+		assertThat(gateway.cancelarAssinatura("sub_1")).isEqualTo(StatusAssinatura.CANCELADA);
+		gateway.encerrarSessao("cs_test_1");
+
+		assertThat(recebidos).extracting(Recebido::caminho).containsExactly(
+				"DELETE /v1/subscriptions/sub_1", "POST /v1/checkout/sessions/cs_test_1/expire");
+	}
+
 	@Test
 	@DisplayName("Falha passageira: tenta de novo sozinho, com a mesma chave")
 	void tentaDeNovo() {
@@ -141,6 +181,12 @@ class StripeGatewayTest {
 		return """
 				{"id": "cs_test_1", "object": "checkout.session", "status": "%s", "url": %s, "payment_status": "unpaid"}
 				""".formatted(status, url);
+	}
+
+	private static String assinatura(String status) {
+		return """
+				{"id": "sub_1", "object": "subscription", "status": "%s"}
+				""".formatted(status);
 	}
 
 	private void responder(HttpExchange troca) throws IOException {

@@ -35,6 +35,9 @@ public class Assinatura {
 	/** Assinatura criada no Stripe. Fica vazio até o pagamento ser confirmado. */
 	private String assinaturaStripeId;
 
+	/** Hora da última consulta ao Stripe usada nesta assinatura. */
+	private Instant sincronizadaEm;
+
 	@Column(updatable = false)
 	private Instant criadoEm;
 
@@ -49,14 +52,32 @@ public class Assinatura {
 		this.sessaoStripeId = sessaoStripeId;
 	}
 
-	/** Devolve false se não estava esperando pagamento. Assim, um aviso repetido não muda nada. */
-	boolean ativar(String assinaturaStripeId) {
-		if (status != StatusAssinatura.PENDENTE) {
+	/** Guarda qual é a assinatura no Stripe. O status só muda depois, em atualizarStatus. */
+	void vincular(String assinaturaStripeId) {
+		if (this.assinaturaStripeId == null) {
+			this.assinaturaStripeId = assinaturaStripeId;
+		}
+	}
+
+	/**
+	 * Devolve false se o status não mudou. Uma assinatura cancelada não volta mais.
+	 *
+	 * @param consultadoEm hora em que a pergunta foi feita ao Stripe. Se duas respostas se cruzarem,
+	 *                     vale a da pergunta mais recente.
+	 */
+	boolean atualizarStatus(StatusAssinatura novo, Instant consultadoEm) {
+		boolean respostaAntiga = sincronizadaEm != null && consultadoEm.isBefore(sincronizadaEm);
+		if (status == StatusAssinatura.CANCELADA || (respostaAntiga && novo != StatusAssinatura.CANCELADA)) {
 			return false;
 		}
-		this.status = StatusAssinatura.ATIVA;
-		this.assinaturaStripeId = assinaturaStripeId;
-		return true;
+		boolean mudou = status != novo;
+		this.status = novo;
+		this.sincronizadaEm = consultadoEm;
+		return mudou;
+	}
+
+	void cancelar() {
+		this.status = StatusAssinatura.CANCELADA;
 	}
 
 }

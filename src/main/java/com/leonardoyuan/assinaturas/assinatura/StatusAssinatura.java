@@ -8,7 +8,9 @@ public enum StatusAssinatura {
 	/** Paga: o cliente tem acesso. */
 	ATIVA,
 
-	/** Encerrada: o cliente pode assinar de novo. */
-	CANCELADA
+	/** A cobrança do mês falhou. Volta a ser ATIVA se o cliente pagar. */
+	ATRASADA,
 
+	/** Encerrada: não volta mais, mas o cliente pode assinar de novo. */
+	CANCELADA
 }
