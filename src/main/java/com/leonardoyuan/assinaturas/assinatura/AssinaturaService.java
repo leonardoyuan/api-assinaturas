@@ -41,4 +41,12 @@ public class AssinaturaService {
 				.registrarSessao(sessaoStripeId);
 	}
 
+	/** Devolve false se nenhuma assinatura estava esperando esse pagamento. */
+	@Transactional
+	public boolean ativar(String sessaoStripeId, String assinaturaStripeId) {
+		return assinaturaRepository.buscarPelaSessaoParaAlterar(sessaoStripeId)
+				.map(assinatura -> assinatura.ativar(assinaturaStripeId))
+				.orElse(false);
+	}
+
 }

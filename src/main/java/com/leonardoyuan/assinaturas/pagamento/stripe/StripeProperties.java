@@ -3,7 +3,7 @@ package com.leonardoyuan.assinaturas.pagamento.stripe;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("stripe")
-public record StripeProperties(String chaveSecreta, String url, String urlDeRetorno) {
+public record StripeProperties(String chaveSecreta, String segredoDoWebhook, String url, String urlDeRetorno) {
 
 	public StripeProperties {
 		if (chaveSecreta != null && chaveSecreta.contains("_live_")) {

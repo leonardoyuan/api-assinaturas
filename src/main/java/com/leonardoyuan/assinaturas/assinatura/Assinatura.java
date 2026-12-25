@@ -32,6 +32,9 @@ public class Assinatura {
 	/** Página de pagamento no Stripe. Fica vazio até o cliente pedir para pagar. */
 	private String sessaoStripeId;
 
+	/** Assinatura criada no Stripe. Fica vazio até o pagamento ser confirmado. */
+	private String assinaturaStripeId;
+
 	@Column(updatable = false)
 	private Instant criadoEm;
 
@@ -44,6 +47,16 @@ public class Assinatura {
 
 	void registrarSessao(String sessaoStripeId) {
 		this.sessaoStripeId = sessaoStripeId;
+	}
+
+	/** Devolve false se não estava esperando pagamento. Assim, um aviso repetido não muda nada. */
+	boolean ativar(String assinaturaStripeId) {
+		if (status != StatusAssinatura.PENDENTE) {
+			return false;
+		}
+		this.status = StatusAssinatura.ATIVA;
+		this.assinaturaStripeId = assinaturaStripeId;
+		return true;
 	}
 
 }

@@ -24,11 +24,27 @@ services:
       DB_USER: postgres
       DB_PASSWORD: postgres
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     ports:
       - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
+
+  # O Stripe não alcança o seu PC, então este programa dele busca os avisos e entrega para a API
+  stripe-cli:
+    image: stripe/stripe-cli:v1.57.0
+    container_name: assinaturas-stripe-cli
+    profiles: [stripe]
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_DEVICE_NAME: api-assinaturas
+    command: >-
+      listen
+      --events checkout.session.completed,checkout.session.async_payment_succeeded
+      --forward-to app:8080/webhooks/stripe
+    depends_on:
+      - app
 
 volumes:
   pgdata:

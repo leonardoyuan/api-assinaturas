@@ -1,6 +1,7 @@
 package com.leonardoyuan.assinaturas.pagamento;
 
 import com.leonardoyuan.assinaturas.TesteDeIntegracao;
+import com.leonardoyuan.assinaturas.assinatura.Assinatura;
 import com.leonardoyuan.assinaturas.assinatura.AssinaturaService;
 import com.leonardoyuan.assinaturas.assinatura.CriarAssinaturaRequest;
 import com.leonardoyuan.assinaturas.assinatura.StatusAssinatura;
@@ -97,7 +98,7 @@ class PagamentoServiceIntegrationTest {
 	void linkVencido() {
 		String novaSessao = "cs_test_" + UUID.randomUUID();
 		when(gateway.criarSessao(any())).thenReturn(aberta(sessaoId), aberta(novaSessao));
-		when(gateway.buscarSessao(sessaoId)).thenReturn(new SessaoDePagamento(sessaoId, null, Status.EXPIRADA));
+		when(gateway.buscarSessao(sessaoId)).thenReturn(new SessaoDePagamento(sessaoId, null, Status.EXPIRADA, false, null));
 
 		pagamentoService.gerarLink(assinaturaId);
 		String url = pagamentoService.gerarLink(assinaturaId);
@@ -112,7 +113,7 @@ class PagamentoServiceIntegrationTest {
 	@DisplayName("Já pagou e está esperando a confirmação: não gera outro link")
 	void pagamentoJaEnviado() {
 		when(gateway.criarSessao(any())).thenReturn(aberta(sessaoId));
-		when(gateway.buscarSessao(sessaoId)).thenReturn(new SessaoDePagamento(sessaoId, null, Status.CONCLUIDA));
+		when(gateway.buscarSessao(sessaoId)).thenReturn(concluida(true));
 		pagamentoService.gerarLink(assinaturaId);
 
 		assertThatThrownBy(() -> pagamentoService.gerarLink(assinaturaId))
@@ -146,14 +147,55 @@ class PagamentoServiceIntegrationTest {
 		verify(gateway, never()).buscarSessao(any());
 	}
 
+	@Test
+	@DisplayName("Pagamento confirmado ativa a assinatura, e um aviso repetido não muda nada")
+	void confirmaPagamento() {
+		when(gateway.criarSessao(any())).thenReturn(aberta(sessaoId));
+		pagamentoService.gerarLink(assinaturaId);
+		when(gateway.buscarSessao(sessaoId)).thenReturn(concluida(true));
+
+		pagamentoService.confirmarPagamento(sessaoId);
+		pagamentoService.confirmarPagamento(sessaoId);
+
+		Assinatura assinatura = assinaturaService.buscar(assinaturaId);
+		assertThat(assinatura.getStatus()).isEqualTo(StatusAssinatura.ATIVA);
+		assertThat(assinatura.getAssinaturaStripeId()).isEqualTo("sub_" + sessaoId);
+	}
+
+	@Test
+	@DisplayName("Página concluída mas ainda não paga, como um boleto: continua PENDENTE")
+	void concluidaSemPagamento() {
+		when(gateway.criarSessao(any())).thenReturn(aberta(sessaoId));
+		pagamentoService.gerarLink(assinaturaId);
+		when(gateway.buscarSessao(sessaoId)).thenReturn(concluida(false));
+
+		pagamentoService.confirmarPagamento(sessaoId);
+
+		assertThat(assinaturaService.buscar(assinaturaId).getStatus()).isEqualTo(StatusAssinatura.PENDENTE);
+	}
+
+	@Test
+	@DisplayName("Aviso de uma página que não é nossa é ignorado, sem erro")
+	void paginaDesconhecida() {
+		when(gateway.buscarSessao(sessaoId)).thenReturn(concluida(true));
+
+		pagamentoService.confirmarPagamento(sessaoId);
+
+		assertThat(assinaturaService.buscar(assinaturaId).getStatus()).isEqualTo(StatusAssinatura.PENDENTE);
+	}
+
 	private List<PedidoDePagamento> pedidosEnviados(int quantidade) {
 		ArgumentCaptor<PedidoDePagamento> pedidos = ArgumentCaptor.forClass(PedidoDePagamento.class);
 		verify(gateway, times(quantidade)).criarSessao(pedidos.capture());
 		return pedidos.getAllValues();
 	}
 
+	private SessaoDePagamento concluida(boolean paga) {
+		return new SessaoDePagamento(sessaoId, null, Status.CONCLUIDA, paga, "sub_" + sessaoId);
+	}
+
 	private static SessaoDePagamento aberta(String id) {
-		return new SessaoDePagamento(id, "https://stripe.test/" + id, Status.ABERTA);
+		return new SessaoDePagamento(id, "https://stripe.test/" + id, Status.ABERTA, false, null);
 	}
 
 }
