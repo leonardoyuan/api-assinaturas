@@ -33,7 +33,15 @@ O aviso só diz que algo mudou. **O status de verdade é sempre consultado no St
 | O cliente clica duas vezes em pagar | Os dois cliques recebem o mesmo link, e só existe uma cobrança |
 | O cliente cancela com o link de pagamento aberto | A página é fechada no Stripe antes, para ninguém pagar por uma assinatura cancelada |
 
-O cartão é digitado na página do Stripe. Nenhum dado dele passa pela API.
+## Funcionando com o Stripe
+
+O cliente paga na página do Stripe. Nenhum dado do cartão passa pela API:
+
+<img src="docs/pagamento.png" alt="Página de pagamento do Stripe em modo de teste, com o plano mensal de R$ 29,90" width="650">
+
+O pagamento aparece no painel do Stripe, e o aviso dele ativa a assinatura:
+
+![Painel do Stripe com o pagamento de R$ 29,90 bem-sucedido](docs/painel.png)
 
 ## Como rodar
 
